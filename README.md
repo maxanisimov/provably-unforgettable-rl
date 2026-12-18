@@ -72,7 +72,8 @@ Workers refuse to run if the source files changed after setup, so start a new ru
 
 ### Quick check (under 2 min each on CPU)
 
-Short runs may give weak or zero bounds.
+Short runs may give weak or zero bounds. For the control tasks, add the options to `args` so that `--setup` records
+them; a worker given options that differ from setup refuses to run.
 
 | Task | Append |
 |---|---|

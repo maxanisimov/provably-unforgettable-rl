@@ -9,9 +9,9 @@ The job list (in priority order) is the one the reported experiment ran:
 Task 1 must be cached first (``--prepare``). Jobs whose result exists are skipped (the runner also refuses to
 overwrite). Logs go to ``<sequence>/adaptive_lid/logs/``. Pick cores that no running sweep uses.
 
-``--python`` selects the interpreter: if /vol/bitbucket is slow, many processes importing torch from the NFS .venv at
-once stall for many minutes. A tmpfs copy of CPU torch 2.10.0 (``pip --target``, run with ``/usr/bin/python3`` and
-``PYTHONNOUSERSITE=1 PYTHONPATH=<copy>:<repo>:<repo>/core``) reproduced the .venv bit for bit on this pipeline.
+``--python`` selects the interpreter: if the .venv is on a slow network filesystem, many processes importing torch
+from it at once can stall for many minutes. A tmpfs copy of CPU torch 2.10.0 (``pip --target``, run with the system
+``python3`` and ``PYTHONNOUSERSITE=1 PYTHONPATH=<copy>:<repo>``) reproduced the .venv bit for bit on this pipeline.
 
     .venv/bin/python -m purl.frozenlake.cli.launch_adaptive_lid \\
         --groups sequence scan lookahead --seeds 0-9 --scan-seeds 0-4 --cores 10-63 --dry-run
