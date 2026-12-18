@@ -1,0 +1,21 @@
+# Method settings (core/runner.py). PPO settings, the network and the budget come from sequences.yaml and are shared by
+# every method. The baseline values are the FrozenLake 5x5 sequence's tuned ones (frozenlake/settings/continual/
+# baselines.yaml, tuned 2026-11-05); they are not re-tuned on the Colosseum sequences.
+
+evaluation:
+  mc_episodes: 1000  # Monte Carlo cross-check episodes per (task i, stage j >= i, policy)
+
+methods:
+  finetune: {}
+  lwf:
+    lwf_lambda: 0.1
+    temperature: 2.0
+  clear:
+    buffer_transitions: 50000
+    segment_length: 64
+    replay_fraction: 0.5
+    policy_cloning: 0.01
+    value_cloning: 0.005
+    cloning_multiplier: 3.0
+  pnn: {}
+  certified: {}  # PURL: the sequence's `certified` block (greedy policy, rho 1, delta 0.01 per task)

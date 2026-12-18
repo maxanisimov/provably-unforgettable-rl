@@ -1,0 +1,287 @@
+# Task sequences for certified continual learning (core/methods/continual_certified.py).
+# Every task in a sequence has the same grid size, slip, horizon and discount; they differ in start, goal and holes.
+# task_num: the task id fed to the shared actor next to (row, col); evenly spaced, so no task owns a free input weight
+#   (task 3's id 0 leaves its first-layer task column unconstrained by its own box, but tasks 1 and 2 bound it).
+# certified.confidence_delta: failure probability of each task's MDP confidence set. A union bound over the tasks gives
+#   the joint guarantee: all K sets hold, and so every certified bound holds, with probability >= 1 - K * delta.
+# certified.retain_fraction: rho. Task j's guaranteed return is rho times the certified (confidence-set) lower value of
+#   the actor right after training on task j.
+slippery_5x5_sequence:
+  grid_size: 5
+  is_slippery: true
+  success_rate: 0.8  # intended move with 0.8, each perpendicular move with 0.1
+  max_episode_steps: 50
+  discount: horizon  # gamma = 1 - 1/50 = 0.98 for training, evaluation and every certificate
+  tasks:
+    - name: task1  # top-left to bottom-right
+      task_num: -1.0
+      map: [SFFFF, FFHFF, FHFFF, FFFHF, FFFFG]
+    - name: task2  # bottom-left to top-right
+      task_num: -0.5
+      map: [FFFFG, FHFFF, FFFHF, FFHFF, SFFFF]
+    - name: task3  # top-right to bottom-left
+      task_num: 0.0
+      map: [FFFFS, FFFHF, FFHFF, FHFFF, GFFFF]
+    - name: task4  # bottom-right to top-left
+      task_num: 0.5
+      map: [GFFFF, FFFHF, FHFFF, FFHFF, FFFFS]
+    - name: task5  # top-centre to bottom-centre
+      task_num: 1.0
+      map: [FFSFF, FHFHF, FFFFF, FFHFF, FFGFF]
+  hidden: 128
+  activation: relu
+  train_shaped: true  # PPO trains on DenseShapingWrapper rewards; evaluation and certificates use the task reward
+  certified: &certified
+    retain_fraction: 1.0
+    confidence_delta: 0.01
+    box_steps: 3000
+    box_lr: 0.02
+    box_margin: 0.05
+    init_half_width: 1.0e-5
+    max_width: 10.0
+    certify_every: 10
+    pad: 1.0e-10
+  certified_sampled: &certified_sampled  # --policy sampled: overrides `certified` to certify softmax(f / temperature)
+    temperature: 1.0
+    # The sampled certificate is continuous in the box, so a guarantee equal to theta_j's own certified value
+    # (retain_fraction 1) only certifies the point theta_j; the box needs slack below it.
+    retain_fraction: 0.9
+  ewc: &ewc  # --mode ewc baseline (utils.ewc_ppo); lambda as in settings/adaptation/ewc.yaml
+    ewc_lambda: 5000.0
+    fisher_sample_size: 10000  # training states per task used for its Fisher diagonal
+  ppo_first: &ppo_first  # task 1, from a random initialisation
+    total_timesteps: 1000000
+    eval_episodes: 20
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: horizon
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.02
+    vf_coef: 0.5
+    lr: 0.0003
+    max_grad_norm: 0.5
+  ppo_later: &ppo_later  # tasks 2..K: actor warm-started from the previous task, fresh critic
+    total_timesteps: 1000000
+    eval_episodes: 20
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: horizon
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.1
+    vf_coef: 0.5
+    lr: 0.001
+    max_grad_norm: 0.5
+# 8x8 version: same slip and settings, 8 holes per map drawn at random (seed 2026) among cells that are not next to the
+# start or goal, kept if the optimal discounted return is 0.55-0.70 and the goal is reached with probability >= 0.85.
+# Optimal returns 0.646 / 0.654 / 0.670 / 0.649 / 0.695; every task's optimal policy earns <= 0.001 on the others.
+# Twice the 5x5 data per task: near-optimal on-policy data gives confidence bounds of 62-75% of the true return at 2M
+# transitions (44-61% at 1M, 77-85% at 4M).
+slippery_8x8_sequence:
+  grid_size: 8
+  is_slippery: true
+  success_rate: 0.8
+  max_episode_steps: 100
+  discount: horizon  # gamma = 1 - 1/100 = 0.99
+  tasks:
+    - name: task1  # top-left to bottom-right
+      task_num: -1.0
+      map: [SFFFFFFH, FFFFHFFF, FFFHFFFF, FFFFFFFF, FFFFFHFF, FFFFHFHF, FFFFFFFF, FFFHHFFG]
+    - name: task2  # bottom-left to top-right
+      task_num: -0.5
+      map: [FFFFFFFG, FFHFHFFF, FFFFFFFF, FFFFHFHF, FFHFFHFF, FFFFHFFF, FFFFFFFF, SFHFFFFF]
+    - name: task3  # top-right to bottom-left
+      task_num: 0.0
+      map: [FHFFFHFS, FFHFFFFF, FFHHFFFF, FFFFFFFF, FFFHFFFF, FFFFFFFF, FFFFFHFF, GFFHFFFF]
+    - name: task4  # bottom-right to top-left
+      task_num: 0.5
+      map: [GFFFFFFF, FFFFFFFF, FFFFFHFH, FFFFFFFF, FFFFHFFF, FFFHFFHF, FHFFHFFF, HFFFFFFS]
+    - name: task5  # top to bottom
+      task_num: 1.0
+      map: [FFFFSFFF, FFFFFFFF, FHFFHFFF, FFFFFFFF, FFFFFHFH, FFFHFFFF, FFFFFFFF, HHFGFFHF]
+  hidden: 128
+  activation: relu
+  train_shaped: true
+  certified: *certified
+  certified_sampled: *certified_sampled
+  ewc: *ewc
+  ppo_first:
+    <<: *ppo_first
+    total_timesteps: 2000000
+  ppo_later:
+    <<: *ppo_later
+    total_timesteps: 2000000
+
+# Four rooms: tasks 1-4 of slippery_5x5_sequence, each in its own 5x5 room of one 11x11 lake, the rooms separated by
+# walls of holes. Every map has the same holes (each room keeps its own task's three) and only room k has a start and
+# a goal, so task k's reachable states never leave room k: the tasks' state supports are disjoint. task_num is 0 for
+# every task (a constant input), so the task is identified by the position alone. Distillation on new-task states
+# (LwF) then never touches an old task's inputs. Optimal discounted returns 0.453 / 0.508 / 0.464 / 0.549 (the walls
+# make room edges deadly; the same tasks alone on a 5x5 lake: 0.646 / 0.648 / 0.645 / 0.648).
+four_rooms_sequence:
+  grid_size: 11
+  is_slippery: true
+  success_rate: 0.8
+  max_episode_steps: 50
+  discount: horizon
+  tasks:
+    - name: task1  # top-left room, the layout of slippery_5x5_sequence task1
+      task_num: 0.0
+      map: [SFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFGHFFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task2  # top-right room, the layout of slippery_5x5_sequence task2
+      task_num: 0.0
+      map: [FFFFFHFFFFG, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHSFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task3  # bottom-left room, the layout of slippery_5x5_sequence task3
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFSHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, GFFFFHFFFFF]
+    - name: task4  # bottom-right room, the layout of slippery_5x5_sequence task4
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFFHGFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFS]
+  hidden: 128
+  activation: relu
+  train_shaped: true
+  certified: *certified
+  certified_sampled: *certified_sampled
+  ewc: *ewc
+  ppo_first: *ppo_first
+  ppo_later: *ppo_later
+
+# Four rooms with a start-coverage knob p (2026-11-15). Same maps, holes and dynamics as four_rooms_sequence, but a
+# fraction p of task k's TRAINING episodes starts at another task's start cell (p / 3 each); the goal of task k is
+# unreachable from there (walls of holes), so those episodes return 0 under every policy and the shaping wrapper
+# leaves them unshaped. One policy still solves every task. LwF distils on its rollout states, so it sees the old
+# rooms in proportion to p; fine-tuning gets no reward signal there. Evaluation, optima and certificates keep the
+# single start S of task k: the task's mixed-start return is (1 - p) V(S), so normalised metrics are unchanged.
+# PPO steps per task are 1M / (1 - p), so every level has the same 1M expected own-room steps. p = 0 is
+# four_rooms_sequence exactly.
+four_rooms_cover_p0:
+  grid_size: 11
+  is_slippery: true
+  success_rate: 0.8
+  max_episode_steps: 50
+  discount: horizon
+  other_start_mass: 0.0
+  tasks:
+    - name: task1  # top-left room
+      task_num: 0.0
+      map: [SFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFGHFFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task2  # top-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFG, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHSFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task3  # bottom-left room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFSHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, GFFFFHFFFFF]
+    - name: task4  # bottom-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFFHGFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFS]
+  hidden: 128
+  activation: relu
+  train_shaped: true
+  certified: *certified
+  certified_sampled: *certified_sampled
+  ewc: *ewc
+  ppo_first:
+    <<: *ppo_first
+    total_timesteps: 1000000
+  ppo_later:
+    <<: *ppo_later
+    total_timesteps: 1000000
+four_rooms_cover_p25:
+  grid_size: 11
+  is_slippery: true
+  success_rate: 0.8
+  max_episode_steps: 50
+  discount: horizon
+  other_start_mass: 0.25
+  tasks:
+    - name: task1  # top-left room
+      task_num: 0.0
+      map: [SFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFGHFFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task2  # top-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFG, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHSFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task3  # bottom-left room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFSHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, GFFFFHFFFFF]
+    - name: task4  # bottom-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFFHGFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFS]
+  hidden: 128
+  activation: relu
+  train_shaped: true
+  certified: *certified
+  certified_sampled: *certified_sampled
+  ewc: *ewc
+  ppo_first:
+    <<: *ppo_first
+    total_timesteps: 1333333
+  ppo_later:
+    <<: *ppo_later
+    total_timesteps: 1333333
+four_rooms_cover_p50:
+  grid_size: 11
+  is_slippery: true
+  success_rate: 0.8
+  max_episode_steps: 50
+  discount: horizon
+  other_start_mass: 0.5
+  tasks:
+    - name: task1  # top-left room
+      task_num: 0.0
+      map: [SFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFGHFFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task2  # top-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFG, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHSFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task3  # bottom-left room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFSHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, GFFFFHFFFFF]
+    - name: task4  # bottom-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFFHGFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFS]
+  hidden: 128
+  activation: relu
+  train_shaped: true
+  certified: *certified
+  certified_sampled: *certified_sampled
+  ewc: *ewc
+  ppo_first:
+    <<: *ppo_first
+    total_timesteps: 2000000
+  ppo_later:
+    <<: *ppo_later
+    total_timesteps: 2000000
+four_rooms_cover_p75:
+  grid_size: 11
+  is_slippery: true
+  success_rate: 0.8
+  max_episode_steps: 50
+  discount: horizon
+  other_start_mass: 0.75
+  tasks:
+    - name: task1  # top-left room
+      task_num: 0.0
+      map: [SFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFGHFFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task2  # top-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFG, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHSFFFF, HHHHHHHHHHH, FFFFFHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFF]
+    - name: task3  # bottom-left room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFSHFFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, GFFFFHFFFFF]
+    - name: task4  # bottom-right room
+      task_num: 0.0
+      map: [FFFFFHFFFFF, FFHFFHFHFFF, FHFFFHFFFHF, FFFHFHFFHFF, FFFFFHFFFFF, HHHHHHHHHHH, FFFFFHGFFFF, FFFHFHFFFHF, FFHFFHFHFFF, FHFFFHFFHFF, FFFFFHFFFFS]
+  hidden: 128
+  activation: relu
+  train_shaped: true
+  certified: *certified
+  certified_sampled: *certified_sampled
+  ewc: *ewc
+  ppo_first:
+    <<: *ppo_first
+    total_timesteps: 4000000
+  ppo_later:
+    <<: *ppo_later
+    total_timesteps: 4000000

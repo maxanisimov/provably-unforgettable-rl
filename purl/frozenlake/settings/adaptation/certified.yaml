@@ -1,0 +1,36 @@
+# Certified-orthotope adaptation (core/methods/adapt_certified.py). PPO settings come from ppo.yaml.
+# retain_fraction: rho. The certified greedy source reward of every policy in the box is at least rho times the source
+#   policy's greedy reward; 1.0 means no degradation.
+# box_margin: the box search keeps this fraction of the source policy's logit margins in its surrogate constraints.
+# max_width: cap on each parameter's interval width; init_half_width: starting half-width of the box search.
+# early_stop_reward_threshold: stop PPO at the first periodic greedy downstream evaluation with at least this reward
+#   (null: train for the full budget). Safe here because every PPO iterate stays in the certified box.
+_defaults: &certified_defaults
+  certified:
+    retain_fraction: 1.0
+    box_steps: 3000
+    box_lr: 0.02
+    box_margin: 0.05
+    init_half_width: 1.0e-5
+    max_width: 10.0
+    certify_every: 10
+    pad: 1.0e-10
+    early_stop_reward_threshold: 1.0
+diagonal_10x10: *certified_defaults
+diagonal_20x20: *certified_defaults
+diagonal_30x30: *certified_defaults
+diagonal_40x40: *certified_defaults
+diagonal_60x60: *certified_defaults
+# Slippery: early stopping is off (a greedy check over a few episodes is too noisy); the guarantee is set per run with
+# --guaranteed-source-reward (absolute) or retain_fraction (relative to the source policy's exact greedy reward).
+slippery_reverse_8x8:
+  certified:
+    retain_fraction: 1.0
+    box_steps: 3000
+    box_lr: 0.02
+    box_margin: 0.05
+    init_half_width: 1.0e-5
+    max_width: 10.0
+    certify_every: 10
+    pad: 1.0e-10
+    early_stop_reward_threshold: null

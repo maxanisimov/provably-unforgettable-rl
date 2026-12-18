@@ -1,0 +1,85 @@
+# Continual task sequences built from Colosseum MDPs (core/tasks.py). Every task of a sequence is one instance of the
+# family, chosen by its Colosseum seed (the layout generator) with the shared `mdp` keyword arguments. Returns are
+# undiscounted H-step returns (max_episode_steps = Colosseum's H). task_num: the task id fed to the shared actor as its
+# last input, evenly spaced as in the FrozenLake sequences (task 3's id 0 leaves its id column free; tasks 1-2 bound it).
+# PPO settings and the certificate settings are those of the FrozenLake 5x5 sequence (slippery_5x5_sequence), except
+# that PPO trains with gamma 0.99 on these undiscounted tasks (the FrozenLake tasks are discounted by 1 - 1/T).
+
+minigrid_rooms_sequence:
+  family: minigrid_rooms
+  # 4 rooms of 3x3 cells joined by doors (7x7 grid, 40 cells x 4 headings = 160 states), 3 actions (forward, turn right,
+  # turn left), p_rand 0.1 (a random action replaces the chosen one with probability 0.1), 4 start states in the start
+  # room, reward 1 for every step that ends on the goal cell. Seeds chosen (explore_tasks.py, 2026-11-12) so that the
+  # five tasks use all four corner rooms as start rooms and four different goal rooms; each task's optimal policy earns
+  # <= 3% of the optimum on any other task.
+  mdp: {room_size: 3, n_rooms: 4, n_starting_states: 4, p_rand: 0.1, H: 40}
+  max_episode_steps: 40
+  tasks:
+    - {name: rooms_a, seed: 0, task_num: -1.0}   # start room (1,1) -> goal room (0,1), goal (1,4)
+    - {name: rooms_b, seed: 1, task_num: -0.5}   # start room (0,1) -> goal room (1,1), goal (6,4)
+    - {name: rooms_c, seed: 6, task_num: 0.0}    # start room (0,0) -> goal room (1,0), goal (6,0)
+    - {name: rooms_d, seed: 7, task_num: 0.5}    # start room (1,0) -> goal room (0,0), goal (2,2)
+    - {name: rooms_e, seed: 4, task_num: 1.0}    # start room (0,1) -> goal room (1,0), goal (4,1)
+  hidden: 128
+  activation: relu
+  train_shaped: false
+  certified: &certified
+    retain_fraction: 1.0
+    confidence_delta: 0.01
+    box_steps: 3000
+    box_lr: 0.02
+    box_margin: 0.05
+    init_half_width: 1.0e-5
+    max_width: 10.0
+    certify_every: 10
+    pad: 1.0e-10
+  ppo_first: &ppo_first
+    total_timesteps: 1000000
+    eval_episodes: 20
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: 0.99
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.02
+    vf_coef: 0.5
+    lr: 0.0003
+    max_grad_norm: 0.5
+  ppo_later: &ppo_later
+    total_timesteps: 1000000
+    eval_episodes: 20
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: 0.99
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.1
+    vf_coef: 0.5
+    lr: 0.001
+    max_grad_norm: 0.5
+
+taxi_sequence:
+  family: taxi
+  # 5x5 Taxi with Colosseum's wall pattern, 4 landmark cells per task (one per quadrant), 240 states, 6 actions
+  # (south, north, east, west, pick up, drop off), p_rand 0.1, episodes start uniformly over (passenger landmark,
+  # destination landmark, taxi cell). Rewards: 0.1 per move, 1 per delivery, 0 for a failed pick-up / drop-off; after a
+  # delivery a new passenger and destination are drawn. The actor sees the landmark *indices* of the passenger and the
+  # destination, and the landmark cells differ per task (seeds with pairwise different landmark sets), so the policy
+  # must learn each task's landmark cells; each task's optimal policy is near random on the others (~2.7 of ~6).
+  mdp: {size: 5, p_rand: 0.1, H: 40}
+  max_episode_steps: 40
+  tasks:
+    - {name: taxi_a, seed: 0, task_num: -1.0}   # landmarks (0,4) (0,0) (4,3) (3,1)
+    - {name: taxi_b, seed: 1, task_num: -0.5}   # landmarks (4,1) (0,0) (0,4) (3,3)
+    - {name: taxi_c, seed: 2, task_num: 0.0}    # landmarks (0,0) (3,1) (2,4) (4,3)
+    - {name: taxi_d, seed: 6, task_num: 0.5}    # landmarks (1,0) (3,3) (1,4) (4,1)
+    - {name: taxi_e, seed: 9, task_num: 1.0}    # landmarks (4,3) (3,1) (0,4) (1,2)
+  hidden: 128
+  activation: relu
+  train_shaped: true  # PPO trains on the shifted, potential-shaped reward (core/tasks.py); evaluation uses the true reward
+  shaping: {scale: 0.1, aboard_bonus: 3.0}  # chosen 2026-11-13 on task 1, seeds 0-2: 0.05/5 and 0.2/2 learn later or worse
+  certified: *certified
+  ppo_first: *ppo_first
+  ppo_later: *ppo_later

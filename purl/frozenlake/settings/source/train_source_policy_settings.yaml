@@ -1,0 +1,239 @@
+diagonal_10x10:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 50000
+    hidden: 128
+    rollout_steps: 1024
+    update_epochs: 10
+    minibatch_size: 256
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+diagonal_20x20:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 100000
+    hidden: 128
+    rollout_steps: 1024
+    update_epochs: 10
+    minibatch_size: 256
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+diagonal_30x30:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 150000
+    hidden: 128
+    rollout_steps: 1024
+    update_epochs: 10
+    minibatch_size: 256
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+diagonal_40x40:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 200000
+    hidden: 128
+    rollout_steps: 1024
+    update_epochs: 10
+    minibatch_size: 256
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+diagonal_60x60:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 500000
+    hidden: 128
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+diagonal_70x70:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 350000
+    hidden: 256
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+diagonal_100x100:
+  raw_eval:
+    episodes: 1
+    mean_reward: 1.0
+    std_reward: 0.0
+    failure_rate: 0.0
+  ppo:
+    total_timesteps: 500000
+    hidden: 256
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: 0.995
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.005
+    vf_coef: 0.5
+    lr: 0.0001
+    max_grad_norm: 0.5
+    device: cpu
+    early_stop: true
+    early_stop_min_steps: 0
+    early_stop_reward_threshold: 1.0
+    early_stop_failure_rate_threshold: 0.0
+    early_stop_deterministic_total_reward_threshold: 1.0
+    early_stop_deterministic_eval_episodes: 1
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu
+
+slippery_reverse_8x8:
+  raw_eval:
+    episodes: 200  # slippery: average over many greedy episodes (also used for periodic PPO evaluation)
+    min_mean_reward: 0.3  # acceptance floor on the discounted return; the optimum is 0.599 (0.934 undiscounted)
+  ppo:
+    total_timesteps: 1000000
+    hidden: 128
+    rollout_steps: 2048
+    update_epochs: 10
+    minibatch_size: 512
+    gamma: horizon  # the task's discount, 1 - 1/max_episode_steps
+    gae_lambda: 0.97
+    clip_coef: 0.2
+    ent_coef: 0.02
+    vf_coef: 0.5
+    lr: 0.0003
+    max_grad_norm: 0.5
+    device: cpu
+  training_wrappers:
+    coordinate_observation: true
+    dense_reward_shaping: true
+  activation: relu

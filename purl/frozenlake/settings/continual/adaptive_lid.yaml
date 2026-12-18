@@ -1,0 +1,131 @@
+# Adaptation-aware LID strategies for core/methods/continual_adaptive_lid.py (see docs/adaptive_lid.md).
+#
+# A strategy is a list of constructions (box searches; each yields its final certified box, plus every certified
+# checkpoint if checkpoint_every is set) and a selection rule over the verified candidates:
+#   largest (E1, fixed) | closest (E2) | best_objective (E3) | fixed_closest / fixed_best_objective (E4: the dynamic
+#   rule's most frequent choice over a short warm-up, kept) | fixed_lookahead_gain (E4 with lookahead: largest first-order gain on the buffer's
+#   policy-gradient estimate, chosen before the task).
+# Construction fields: kind maxlid | hard | soft; importance fisher | si | gradient | random; source current |
+#   lookahead; fraction (hard: share of eligible parameters frozen); freeze most | least (default: most for current,
+#   least for lookahead); lam and sign (soft: -1 penalty, +1 reward; default -1 current, +1 lookahead); directional
+#   (soft + gradient: displacement in the gradient's direction); checkpoint_every; early_stop_patience; early_stop_tol;
+#   box_steps. Any construction field, the lookahead transitions / si_steps / si_lr and the selection can be
+#   overridden on the command line: --set fraction=0.5 lam=10 transitions=8192.
+# The certificate settings (retain fraction, confidence delta, box search) are the sequence's `certified` block.
+defaults:
+  selection: largest
+  fisher_window: 20480  # current task: empirical Fisher on its last 10 PPO rollouts (the policy closest to theta_j)
+  si_xi: 0.1  # online SI damping (pathint's permuted-MNIST value, as crl_baselines' SI)
+  significant_ratio: 0.1  # a step is "significantly altered" if the projection removes > 10% of its norm
+  lock_after: 200  # E4 (fixed_*): the dynamic rule's warm-up, in optimiser steps, before the region is fixed
+  lookahead:
+    transitions: 2048  # one PPO rollout of the next task, collected by the current actor at temperature 1
+    temperature: 1.0
+    charge_to_ppo_budget: true  # the next task's PPO run is shortened by the buffer size (matched interactions)
+    si_steps: 50  # short-adaptation SI (reference code's default si_steps)
+    si_lr: 0.001
+strategies:
+  # ---- baseline --------------------------------------------------------------------------------------------------
+  maxlid:
+    constructions: [{kind: maxlid}]
+  # ---- Method A1: hard isolation by current-task importance (freeze the most important fraction) -----------------
+  hard_fisher:
+    constructions: [{kind: hard, importance: fisher, source: current, fraction: 0.2}]
+  hard_si:
+    constructions: [{kind: hard, importance: si, source: current, fraction: 0.2}]
+  hard_random:  # control: a random mask of the same size
+    constructions: [{kind: hard, importance: random, source: current, fraction: 0.2}]
+  # ---- Method B1: soft penalty on current-task-important parameters --------------------------------------------
+  soft_fisher:
+    constructions: [{kind: soft, importance: fisher, source: current, lam: 1.0}]
+  soft_si:
+    constructions: [{kind: soft, importance: si, source: current, lam: 1.0}]
+  # ---- Method D: checkpointed MaxLID search, candidates selected during the next task ------------------------------
+  checkpoint_closest:
+    constructions: [{kind: maxlid, checkpoint_every: 300}]
+    selection: closest
+  checkpoint_best_objective:
+    constructions: [{kind: maxlid, checkpoint_every: 300}]
+    selection: best_objective
+  checkpoint_fixed_best_objective:
+    constructions: [{kind: maxlid, checkpoint_every: 300}]
+    selection: fixed_best_objective
+  # ---- Method E: multiple LIDs from different estimators and biases -----------------------------------------------
+  multi_closest:
+    constructions:
+      - {kind: maxlid}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.2}
+      - {kind: hard, importance: si, source: current, fraction: 0.2}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.5}
+      - {kind: hard, importance: si, source: current, fraction: 0.5}
+      - {kind: soft, importance: fisher, source: current, lam: 1.0}
+      - {kind: soft, importance: si, source: current, lam: 1.0}
+    selection: closest
+  multi_best_objective:
+    constructions:
+      - {kind: maxlid}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.2}
+      - {kind: hard, importance: si, source: current, fraction: 0.2}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.5}
+      - {kind: hard, importance: si, source: current, fraction: 0.5}
+      - {kind: soft, importance: fisher, source: current, lam: 1.0}
+      - {kind: soft, importance: si, source: current, lam: 1.0}
+    selection: best_objective
+  # ---- Methods A2 / B2 / C: lookahead (separate setting: a buffer from the next task) ------------------------------
+  lookahead_hard_fisher:
+    constructions: [{kind: hard, importance: fisher, source: lookahead, fraction: 0.8}]
+  lookahead_hard_si:
+    constructions: [{kind: hard, importance: si, source: lookahead, fraction: 0.8}]
+  lookahead_hard_gradient:
+    constructions: [{kind: hard, importance: gradient, source: lookahead, fraction: 0.8}]
+  lookahead_hard_random:  # control with the same buffer cost: a random mask of the same size
+    constructions: [{kind: hard, importance: random, source: lookahead, fraction: 0.8}]
+  lookahead_soft_fisher:
+    constructions: [{kind: soft, importance: fisher, source: lookahead, lam: 1.0}]
+  lookahead_soft_si:
+    constructions: [{kind: soft, importance: si, source: lookahead, lam: 1.0}]
+  lookahead_soft_gradient:
+    constructions: [{kind: soft, importance: gradient, source: lookahead, lam: 1.0, directional: true}]
+  lookahead_maxlid:  # control: MaxLID that pays for the buffer (shorter next-task PPO run) but ignores it
+    constructions: [{kind: maxlid}]
+    lookahead: {collect: true}
+  lookahead_multi_gain:  # E4 with lookahead: several lookahead-biased boxes, one chosen before the task
+    constructions:
+      - {kind: maxlid}
+      - {kind: hard, importance: gradient, source: lookahead, fraction: 0.5}
+      - {kind: hard, importance: gradient, source: lookahead, fraction: 0.8}
+      - {kind: soft, importance: gradient, source: lookahead, lam: 1.0, directional: true}
+      - {kind: hard, importance: fisher, source: lookahead, fraction: 0.8}
+    selection: fixed_lookahead_gain
+  # ---- two-task scan (--scan): task 2 trained separately inside every task-1 candidate --------------------------
+  scan_current:  # no lookahead: MaxLID checkpoints, hard and soft current-task boxes, random controls
+    constructions:
+      - {kind: maxlid, checkpoint_every: 300}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.05}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.2}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.5}
+      - {kind: hard, importance: fisher, source: current, fraction: 0.8}
+      - {kind: hard, importance: si, source: current, fraction: 0.05}
+      - {kind: hard, importance: si, source: current, fraction: 0.2}
+      - {kind: hard, importance: si, source: current, fraction: 0.5}
+      - {kind: hard, importance: si, source: current, fraction: 0.8}
+      - {kind: hard, importance: random, source: current, fraction: 0.2}
+      - {kind: hard, importance: random, source: current, fraction: 0.8}
+      - {kind: soft, importance: fisher, source: current, lam: 1.0}
+      - {kind: soft, importance: fisher, source: current, lam: 10.0}
+      - {kind: soft, importance: si, source: current, lam: 1.0}
+      - {kind: soft, importance: si, source: current, lam: 10.0}
+  scan_lookahead:  # lookahead setting (buffer of 2048 task-2 transitions, charged to task 2's PPO budget)
+    constructions:
+      - {kind: maxlid}
+      - {kind: hard, importance: fisher, source: lookahead, fraction: 0.5}
+      - {kind: hard, importance: fisher, source: lookahead, fraction: 0.8}
+      - {kind: hard, importance: si, source: lookahead, fraction: 0.5}
+      - {kind: hard, importance: si, source: lookahead, fraction: 0.8}
+      - {kind: hard, importance: gradient, source: lookahead, fraction: 0.5}
+      - {kind: hard, importance: gradient, source: lookahead, fraction: 0.8}
+      - {kind: hard, importance: random, source: lookahead, fraction: 0.8}
+      - {kind: soft, importance: fisher, source: lookahead, lam: 1.0}
+      - {kind: soft, importance: si, source: lookahead, lam: 1.0}
+      - {kind: soft, importance: gradient, source: lookahead, lam: 1.0, directional: true}
+      - {kind: soft, importance: gradient, source: lookahead, lam: 10.0, directional: true}
